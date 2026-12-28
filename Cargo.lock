@@ -1668,9 +1668,9 @@ dependencies = [
 
 [[package]]
 name = "guppy"
-version = "0.19.1"
+version = "0.19.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b313d0d6ffeb1b7583ad667b5f69790ad4f8372ce6e804ef14936aaa0774ece4"
+checksum = "7fd6372d7603de94931efc873e4e36c90a4237d8b04fd703e0b3f1d94dd89eee"
 dependencies = [
  "ahash",
  "camino",
@@ -1681,8 +1681,6 @@ dependencies = [
  "guppy-workspace-hack",
  "indexmap",
  "itertools 0.15.0",
- "nested",
- "once_cell",
  "pathdiff",
  "petgraph",
  "semver",
@@ -2566,12 +2564,6 @@ dependencies = [
  "security-framework-sys",
  "tempfile",
 ]
-
-[[package]]
-name = "nested"
-version = "0.1.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ca2b420f638f07fe83056b55ea190bb815f609ec5a35e7017884a10f78839c9e"
 
 [[package]]
 name = "newtype-uuid"
@@ -4475,9 +4467,9 @@ checksum = "adb6935a6f5c20170eeceb1a3835a49e12e19d792f6dd344ccc76a985ca5a6ca"
 
 [[package]]
 name = "target-spec"
-version = "3.8.0"
+version = "3.9.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2167f2917356e351ec72d5ac30a86303da9c5340313fb70ef1c1b654c03d9962"
+checksum = "dddd95e2aee921a87faadbd480d6da21a3afed89cc0e3bf72fecf32db0bbacbc"
 dependencies = [
  "cfg-expr",
  "guppy-workspace-hack",
