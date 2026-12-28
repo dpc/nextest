@@ -168,7 +168,7 @@ UI settings are configured under `[ui]`.
 <!-- md:version 0.9.120 -->
 
 - **Type**: String, array, or table
-- **Description**: Pager command for output that benefits from scrolling (e.g. `nextest list` and help output). Nextest checks `NEXTEST_PAGER` first, then an explicit `ui.pager` setting (matching user override before the base setting), then `PAGER`, and then the platform default. Plain `cat` with no arguments disables paging regardless of which source selects it. See [_Pager support_](pager.md) for details.
+- **Description**: Pager command for output such as `nextest list` and help text. A valid `NEXTEST_PAGER` overrides this setting. If no valid `NEXTEST_PAGER` is set, `AI_AGENT` disables paging even if its value is empty. If paging is enabled and neither the environment nor your config selects a pager, nextest uses the platform default. Nextest ignores `PAGER`. See [_Pager support_](pager.md) for details.
 - **Valid values**:
   - String: `"less -FRX"` (parsed using Unix shell quoting rules without running a shell)
   - Array: `["less", "-FRX"]`
@@ -203,13 +203,13 @@ UI settings are configured under `[ui]`.
 - **Description**: When to send output through the pager.
 - **Valid values**:
   - `"auto"`: pages output from supported commands when stdout is a terminal.
-  - `"never"`: disables all paging, regardless of the pager setting or environment variables.
+  - `"never"`: disables paging unless a valid `NEXTEST_PAGER` overrides it.
 - **Default**: `"auto"`
-- **CLI equivalent**: `--no-pager` (equivalent to `paginate = "never"`)
+- **CLI equivalent**: `--no-pager` (disables paging even if `NEXTEST_PAGER` is set)
 - **Example**:
   ```toml
   [ui]
-  # Never use a pager.
+  # Disable paging unless NEXTEST_PAGER selects a pager.
   paginate = "never"
   ```
 

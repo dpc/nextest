@@ -73,26 +73,23 @@ The `pager` setting specifies which pager to use. It supports several formats:
 
 [sapling-streampager]: https://crates.io/crates/sapling-streampager
 
-For output that can be paged, nextest checks these sources in order and uses the first available setting:
+For output that supports paging, nextest applies the first matching rule:
 
-1. The `NEXTEST_PAGER` environment variable.
-2. An explicit `ui.pager` setting in your user config. A matching user override takes precedence over the base setting.
-3. The `PAGER` environment variable.
-4. The platform default.
+1. If stdout is not a terminal or you pass `--no-pager`, write directly to stdout.
+2. If `NEXTEST_PAGER` contains a valid pager command, use it, even if `ui.paginate = "never"`.
+3. If `AI_AGENT` is present, even with an empty value, write directly to stdout.
+4. Apply your user configuration. A matching override takes precedence over the base setting. If `ui.paginate = "never"`, write directly to stdout. Otherwise, use `ui.pager` if you configured it.
+5. Use the platform default.
 
-Nextest parses both environment variables using Unix shell quoting rules without running a shell. Use `:builtin` to select the builtin pager. Nextest ignores empty or malformed values, including non-Unicode values, and checks the next source.
-
-Set `NEXTEST_PAGER=cat` to disable paging in nextest, or use `PAGER=cat` to disable it when neither `NEXTEST_PAGER` nor `ui.pager` takes precedence. Nextest treats plain `cat` with no arguments or custom environment variables as disabling paging, regardless of which source selects it.
+Nextest ignores `PAGER`. It parses `NEXTEST_PAGER` using Unix shell quoting rules without running a shell. Set it to `:builtin` to select the builtin pager. Nextest runs `cat` like any other external pager command. It treats empty, malformed, and non-Unicode values of `NEXTEST_PAGER` as unset.
 
 ### Controlling pagination
 
-Set `paginate = "never"` to disable all paging, or pass `--no-pager` to disable it for one invocation. Both take precedence over the pager setting and environment variables.
+Use `--no-pager` to disable paging for one invocation even when `NEXTEST_PAGER` is set. To disable paging in your user config, set `paginate = "never"`. A valid `NEXTEST_PAGER` still overrides this setting:
 
 ```toml title="~/.config/nextest/config.toml"
 [ui]
-# "auto" (default): page if stdout is a terminal and output benefits from it
-# "never": never use a pager
-paginate = "auto"
+paginate = "never"
 ```
 
 ### Builtin pager options
@@ -153,7 +150,7 @@ cargo nextest run -h --no-pager
 pager = ["bat", "--style=plain", "--paging=always"]
 ```
 
-### Disabling paging entirely
+### Disabling paging by default { #disabling-paging-entirely }
 
 ```toml title="~/.config/nextest/config.toml"
 [ui]

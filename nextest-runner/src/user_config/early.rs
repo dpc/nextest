@@ -97,6 +97,7 @@ impl EarlyUserConfig {
                             &default_config,
                             Some(&user_config),
                             build_target,
+                            &PagerEnvironment::from_env(),
                         ))
                     }
                     Ok(None) => Err(EarlyConfigError::FileNotFound(path.to_owned())),
@@ -130,6 +131,7 @@ impl EarlyUserConfig {
                         default_config,
                         Some(&user_config),
                         build_target,
+                        &PagerEnvironment::from_env(),
                     ));
                 }
                 Ok(None) => {
@@ -150,7 +152,12 @@ impl EarlyUserConfig {
 
     /// Resolves configuration from defaults.
     fn resolve_from_defaults(default_config: &DefaultUserConfig, build_target: &Platform) -> Self {
-        Self::resolve(default_config, None, build_target)
+        Self::resolve(
+            default_config,
+            None,
+            build_target,
+            &PagerEnvironment::from_env(),
+        )
     }
 
     /// Resolves configuration from defaults and optional user config.
@@ -158,6 +165,7 @@ impl EarlyUserConfig {
         default_config: &DefaultUserConfig,
         user_config: Option<&EarlyDeserializedConfig>,
         build_target: &Platform,
+        pager_env: &PagerEnvironment,
     ) -> Self {
         // Compile user overrides.
         let user_overrides: Vec<CompiledUiOverride> = user_config
@@ -181,22 +189,13 @@ impl EarlyUserConfig {
             })
             .unwrap_or_default();
 
-        // Resolve each setting using standard priority order.
-        let pager = PagerEnvironment::from_env().resolve(
-            &default_config.ui.pager,
+        let (pager, paginate) = pager_env.resolve(
+            &default_config.ui,
             &default_config.ui_overrides,
             user_config.and_then(|c| c.ui.pager.as_ref()),
-            &user_overrides,
-            build_target,
-        );
-
-        let paginate = resolve_ui_setting(
-            &default_config.ui.paginate,
-            &default_config.ui_overrides,
             user_config.and_then(|c| c.ui.paginate.as_ref()),
             &user_overrides,
             build_target,
-            |data| data.paginate(),
         );
 
         let streampager = StreampagerConfig {
@@ -342,7 +341,12 @@ mod tests {
     fn test_early_user_config_defaults() {
         let build_target =
             Platform::build_target().expect("nextest is built for a supported platform");
-        let config = EarlyUserConfig::defaults(&build_target);
+        let config = EarlyUserConfig::resolve(
+            &DefaultUserConfig::from_embedded(),
+            None,
+            &build_target,
+            &PagerEnvironment::default(),
+        );
 
         // This should have a configured pager.
         match &config.pager {

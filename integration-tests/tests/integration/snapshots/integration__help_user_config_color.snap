@@ -214,13 +214,16 @@ UI settings are configured under [36m[ui][0m.
 
 - [1mType[0m: String, array, or table
 
-- [1mDescription[0m: Pager command for output that benefits from scrolling (e.g.
-  [36mnextest list[0m, help output). Use [36m":builtin"[0m for the builtin pager. See [34;4m[3m]8;;https://nexte.st/docs/user-config/pager/\Pager]8;;\[0m
-  [34;4m[3m]8;;https://nexte.st/docs/user-config/pager/\support[0m]8;;\ for details.
+- [1mDescription[0m: Pager command for output such as [36mnextest list[0m and help text. A
+  valid [36mNEXTEST_PAGER[0m overrides this setting. If no valid [36mNEXTEST_PAGER[0m is set,
+  [36mAI_AGENT[0m disables paging even if its value is empty. If paging is enabled and
+  neither the environment nor your config selects a pager, nextest uses the
+  platform default. Nextest ignores [36mPAGER[0m. See [34;4m[3m]8;;https://nexte.st/docs/user-config/pager/\Pager support[0m]8;;\ for details.
 
 - [1mValid values[0m:
 
-  - String: [36m"less -FRX"[0m (split on whitespace)
+  - String: [36m"less -FRX"[0m (parsed using Unix shell quoting rules without running a
+    shell)
   - Array: [36m["less", "-FRX"][0m
   - Table: [36m{ command = ["less", "-FRX"], env = { LESSCHARSET = "utf-8" } }[0m
   - [36m":builtin"[0m: use the builtin pager.
@@ -252,13 +255,13 @@ UI settings are configured under [36m[ui][0m.
 - [1mDescription[0m: When to send output through the pager.
 - [1mValid values[0m:
   - [36m"auto"[0m: pages output from supported commands when stdout is a terminal.
-  - [36m"never"[0m: disables pagination entirely.
+  - [36m"never"[0m: disables paging unless a valid [36mNEXTEST_PAGER[0m overrides it.
 
 - [1mDefault[0m: [36m"auto"[0m
-- [1mCLI equivalent[0m: [36m--no-pager[0m (equivalent to [36mpaginate = "never"[0m)
+- [1mCLI equivalent[0m: [36m--no-pager[0m (disables paging even if [36mNEXTEST_PAGER[0m is set)
 - [1mExample[0m:
       [35;1m[ui][0m
-      [2m# Never use a pager.[0m
+      [2m# Disable paging unless NEXTEST_PAGER selects a pager.[0m
       paginate = [32m"never"[0m
 
 [1;4mBuiltin pager configuration[0m

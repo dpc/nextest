@@ -4,7 +4,8 @@
 //! Helper functions for user configuration resolution.
 
 use super::elements::{
-    CompiledRecordOverride, CompiledUiOverride, PagerSetting, RecordOverrideData, UiOverrideData,
+    CompiledRecordOverride, CompiledUiOverride, DefaultUiConfig, PagerSetting, PaginateSetting,
+    RecordOverrideData, UiOverrideData,
 };
 #[cfg(test)]
 use super::imp::DefaultUserConfig;
@@ -13,57 +14,73 @@ use target_spec::Platform;
 #[cfg(test)]
 use target_spec::TargetSpec;
 
-/// The environment variables that can select a pager.
+/// The environment variables that control pagination.
 #[derive(Default)]
 pub(super) struct PagerEnvironment {
-    /// Nextest-specific pager override.
-    nextest_pager: Option<String>,
-    /// General pager fallback.
-    pager: Option<String>,
+    /// Nextest-specific pager override, if valid.
+    nextest_pager: Option<PagerSetting>,
+    /// Whether an agent is running this command.
+    ai_agent: bool,
 }
 
 impl PagerEnvironment {
-    /// Reads the pager environment variables, ignoring non-Unicode values.
+    /// Reads the pager override and checks for the presence of `AI_AGENT`.
     pub(super) fn from_env() -> Self {
         Self {
-            nextest_pager: env::var("NEXTEST_PAGER").ok(),
-            pager: env::var("PAGER").ok(),
+            nextest_pager: env::var("NEXTEST_PAGER")
+                .ok()
+                .as_deref()
+                .and_then(PagerSetting::from_env_value),
+            ai_agent: env::var_os("AI_AGENT").is_some(),
         }
     }
 
-    /// Selects the pager for both early help and fully parsed commands.
+    /// Resolves pagination settings for early help and fully parsed commands.
     pub(super) fn resolve(
         &self,
-        default_value: &PagerSetting,
+        defaults: &DefaultUiConfig,
         default_overrides: &[CompiledUiOverride],
-        user_value: Option<&PagerSetting>,
+        user_pager: Option<&PagerSetting>,
+        user_paginate: Option<&PaginateSetting>,
         user_overrides: &[CompiledUiOverride],
         build_target: &Platform,
-    ) -> PagerSetting {
+    ) -> (PagerSetting, PaginateSetting) {
+        if let Some(pager) = &self.nextest_pager {
+            return (pager.clone(), PaginateSetting::Auto);
+        }
+
         // Unlike other UI settings, an explicit pager takes precedence over
         // platform defaults (such as the builtin pager on Windows).
-        self.nextest_pager
-            .as_deref()
-            .and_then(PagerSetting::from_env_value)
-            .or_else(|| {
-                user_overrides
-                    .iter()
-                    .filter(|entry| entry.matches(build_target))
-                    .find_map(|entry| entry.data().pager())
-                    .or(user_value)
-                    .cloned()
-            })
-            .or_else(|| self.pager.as_deref().and_then(PagerSetting::from_env_value))
+        let pager = user_overrides
+            .iter()
+            .filter(|entry| entry.matches(build_target))
+            .find_map(|entry| entry.data().pager())
+            .or(user_pager)
+            .cloned()
             .unwrap_or_else(|| {
                 resolve_ui_setting(
-                    default_value,
+                    &defaults.pager,
                     default_overrides,
                     None,
                     &[],
                     build_target,
                     UiOverrideData::pager,
                 )
-            })
+            });
+
+        let paginate = if self.ai_agent {
+            PaginateSetting::Never
+        } else {
+            resolve_ui_setting(
+                &defaults.paginate,
+                default_overrides,
+                user_paginate,
+                user_overrides,
+                build_target,
+                UiOverrideData::paginate,
+            )
+        };
+        (pager, paginate)
     }
 }
 
@@ -141,6 +158,8 @@ pub(crate) fn resolve_record_setting<T: Clone>(
 
 #[test]
 fn test_pager_precedence() {
+    use PaginateSetting::{Auto, Never};
+
     let config = DefaultUserConfig::from_embedded();
     let build_target = Platform::build_target().unwrap();
     let user_pager = PagerSetting::from_env_value("user-pager").unwrap();
@@ -155,43 +174,67 @@ fn test_pager_precedence() {
         make_override("cfg(any())", "non-matching"),
         make_override("cfg(all())", "override"),
     ];
-    for (nextest_pager, pager, user, overrides, expected) in [
+    let cases = [
         (
             Some(r#"nextest-pager "two words""#),
-            Some("fallback"),
+            true,
             Some(&user_pager),
+            Some(&Never),
             &user_overrides[..],
             r#"nextest-pager "two words""#,
+            Auto,
         ),
         (
             None,
-            Some("fallback"),
+            true,
             Some(&user_pager),
+            Some(&Auto),
             &user_overrides[..],
             "override",
+            Never,
         ),
-        (None, Some("fallback"), Some(&user_pager), &[], "user-pager"),
-        (Some(" "), Some("fallback"), None, &[], "fallback"),
-        (Some("'"), Some("fallback"), None, &[], "fallback"),
-        (None, None, None, &[], ":builtin"),
-    ] {
+        (
+            None,
+            false,
+            Some(&user_pager),
+            Some(&Never),
+            &user_overrides[..],
+            "override",
+            Never,
+        ),
+        (
+            None,
+            false,
+            Some(&user_pager),
+            None,
+            &[],
+            "user-pager",
+            Auto,
+        ),
+        (Some(" "), true, None, None, &[], ":builtin", Never),
+        (Some("'"), false, None, None, &[], ":builtin", Auto),
+        (None, false, None, None, &[], ":builtin", Auto),
+    ];
+    for (nextest_pager, ai_agent, user_pager, user_paginate, overrides, command, paginate) in cases
+    {
         let env = PagerEnvironment {
-            nextest_pager: nextest_pager.map(str::to_owned),
-            pager: pager.map(str::to_owned),
+            nextest_pager: nextest_pager.and_then(PagerSetting::from_env_value),
+            ai_agent,
         };
         let actual = env.resolve(
-            &config.ui.pager,
+            &config.ui,
             &platform_defaults,
-            user,
+            user_pager,
+            user_paginate,
             overrides,
             &build_target,
         );
-        // Parse the expected command through the user-config parser.
-        let expected: toml::Table = toml::from_str(&format!("pager = {expected:?}")).unwrap();
-        let expected: PagerSetting = expected["pager"].clone().try_into().unwrap();
+        let expected: toml::Table = toml::from_str(&format!("pager = {command:?}")).unwrap();
+        let expected_pager: PagerSetting = expected["pager"].clone().try_into().unwrap();
         assert_eq!(
-            actual, expected,
-            "NEXTEST_PAGER={nextest_pager:?}, PAGER={pager:?}"
+            actual,
+            (expected_pager, paginate),
+            "NEXTEST_PAGER={nextest_pager:?}, AI_AGENT present={ai_agent}, user pager={user_pager:?}, user paginate={user_paginate:?}"
         );
     }
 }

@@ -51,15 +51,15 @@ Nextest reads some of its command-line options as environment variables. In all 
 
 </div>
 
-Nextest uses these environment variables to [select a pager](../user-config/pager.md#choosing-a-pager):
+Nextest uses these environment variables to [control pagination](../user-config/pager.md#choosing-a-pager):
 
 `NEXTEST_PAGER`
-: Nextest-specific pager command. Nextest checks it before an explicit `ui.pager` setting or `PAGER`. Set it to `cat` to disable paging.
+: Pager command for nextest. A valid value overrides `AI_AGENT` and user configuration, including `ui.paginate = "never"`. Nextest parses it using Unix shell quoting rules without running a shell. Use `:builtin` for the builtin pager. Nextest ignores empty, malformed, and non-Unicode values.
 
-`PAGER`
-: Fallback pager command. Nextest checks it after `NEXTEST_PAGER` and any explicit `ui.pager` setting, but before the platform default.
+`AI_AGENT`
+: Disables paging if present, even with an empty value. A valid `NEXTEST_PAGER` takes precedence.
 
-Nextest parses both variables using Unix shell quoting rules without running a shell. Both accept `:builtin` for the builtin pager or plain `cat` with no arguments to disable paging. Nextest ignores empty or malformed values, including non-Unicode values. Passing `--no-pager` or setting `ui.paginate = "never"` disables all paging regardless of either variable.
+Nextest ignores `PAGER`. It does not page output if stdout is not a terminal or you pass `--no-pager`.
 
 Nextest also reads the following environment variables to emulate Cargo's behavior.
 

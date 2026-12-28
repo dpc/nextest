@@ -258,6 +258,15 @@ impl UiConfig {
         build_target: &Platform,
         pager_env: &PagerEnvironment,
     ) -> Self {
+        let (pager, paginate) = pager_env.resolve(
+            default_config,
+            default_overrides,
+            user_config.and_then(|c| c.pager.as_ref()),
+            user_config.and_then(|c| c.paginate.as_ref()),
+            user_overrides,
+            build_target,
+        );
+
         Self {
             show_progress: resolve_ui_setting(
                 &default_config.show_progress,
@@ -291,21 +300,8 @@ impl UiConfig {
                 build_target,
                 |data| data.output_indent.as_ref(),
             ),
-            pager: pager_env.resolve(
-                &default_config.pager,
-                default_overrides,
-                user_config.and_then(|c| c.pager.as_ref()),
-                user_overrides,
-                build_target,
-            ),
-            paginate: resolve_ui_setting(
-                &default_config.paginate,
-                default_overrides,
-                user_config.and_then(|c| c.paginate.as_ref()),
-                user_overrides,
-                build_target,
-                |data| data.paginate.as_ref(),
-            ),
+            pager,
+            paginate,
             streampager: StreampagerConfig {
                 interface: resolve_ui_setting(
                     &default_config.streampager.interface,
@@ -640,12 +636,6 @@ pub enum PagerSetting {
 }
 
 impl PagerSetting {
-    /// Returns true if the pager is just a pass-through command.
-    pub(crate) fn is_plain_cat(&self) -> bool {
-        matches!(self, Self::External(command)
-            if command.command_name() == "cat" && command.args().is_empty() && command.env.is_empty())
-    }
-
     /// Parses a pager environment variable as a command string or \`:builtin\`.
     /// Empty or malformed values are treated as unset.
     pub(in crate::user_config) fn from_env_value(value: &str) -> Option<Self> {
@@ -1531,23 +1521,6 @@ mod tests {
         assert_eq!(resolved.paginate, PaginateSetting::Never);
         // pager should still be from defaults.
         assert_eq!(resolved.pager, defaults.pager);
-    }
-
-    #[test]
-    fn test_pager_setting_plain_cat() {
-        for (value, expected) in [
-            (r#""cat""#, true),
-            (r#"["cat"]"#, true),
-            (r#""cat -n""#, false),
-            (r#""/usr/bin/cat""#, false),
-            (
-                r#"{ command = ["cat"], env = { PATH = "/custom/bin" } }"#,
-                false,
-            ),
-        ] {
-            let config: DeserializedUiConfig = toml::from_str(&format!("pager = {value}")).unwrap();
-            assert_eq!(config.pager.unwrap().is_plain_cat(), expected, "{value}");
-        }
     }
 
     #[test]
