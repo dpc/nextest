@@ -42,7 +42,7 @@ The `pager` setting specifies which pager to use. It supports several formats:
     pager = "less -FRX"
     ```
 
-    The string is split using Unix shell quoting rules to form the command and arguments.
+    Nextest splits the string into a command and arguments using Unix shell quoting rules without running a shell.
 
 === "Array"
 
@@ -73,11 +73,20 @@ The `pager` setting specifies which pager to use. It supports several formats:
 
 [sapling-streampager]: https://crates.io/crates/sapling-streampager
 
-The `PAGER` environment variable is ignored for a better user experience.
+For output that can be paged, nextest checks these sources in order and uses the first available setting:
+
+1. The `NEXTEST_PAGER` environment variable.
+2. An explicit `ui.pager` setting in your user config. A matching user override takes precedence over the base setting.
+3. The `PAGER` environment variable.
+4. The platform default.
+
+Nextest parses both environment variables using Unix shell quoting rules without running a shell. Use `:builtin` to select the builtin pager. Nextest ignores empty or malformed values, including non-Unicode values, and checks the next source.
+
+Set `NEXTEST_PAGER=cat` to disable paging in nextest, or use `PAGER=cat` to disable it when neither `NEXTEST_PAGER` nor `ui.pager` takes precedence. Nextest treats plain `cat` with no arguments or custom environment variables as disabling paging, regardless of which source selects it.
 
 ### Controlling pagination
 
-The `paginate` setting controls when to use the pager:
+Set `paginate = "never"` to disable all paging, or pass `--no-pager` to disable it for one invocation. Both take precedence over the pager setting and environment variables.
 
 ```toml title="~/.config/nextest/config.toml"
 [ui]

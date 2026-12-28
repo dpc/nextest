@@ -168,9 +168,9 @@ UI settings are configured under `[ui]`.
 <!-- md:version 0.9.120 -->
 
 - **Type**: String, array, or table
-- **Description**: Pager command for output that benefits from scrolling (e.g. `nextest list`, help output). Use `":builtin"` for the builtin pager. See [_Pager support_](pager.md) for details.
+- **Description**: Pager command for output that benefits from scrolling (e.g. `nextest list` and help output). Nextest checks `NEXTEST_PAGER` first, then an explicit `ui.pager` setting (matching user override before the base setting), then `PAGER`, and then the platform default. Plain `cat` with no arguments disables paging regardless of which source selects it. See [_Pager support_](pager.md) for details.
 - **Valid values**:
-  - String: `"less -FRX"` (split on whitespace)
+  - String: `"less -FRX"` (parsed using Unix shell quoting rules without running a shell)
   - Array: `["less", "-FRX"]`
   - Table: `{ command = ["less", "-FRX"], env = { LESSCHARSET = "utf-8" } }`
   - `":builtin"`: use the builtin pager.
@@ -203,7 +203,7 @@ UI settings are configured under `[ui]`.
 - **Description**: When to send output through the pager.
 - **Valid values**:
   - `"auto"`: pages output from supported commands when stdout is a terminal.
-  - `"never"`: disables pagination entirely.
+  - `"never"`: disables all paging, regardless of the pager setting or environment variables.
 - **Default**: `"auto"`
 - **CLI equivalent**: `--no-pager` (equivalent to `paginate = "never"`)
 - **Example**:

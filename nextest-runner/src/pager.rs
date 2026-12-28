@@ -75,6 +75,7 @@ impl PagedOutput {
     /// Returns `Terminal` output if:
     /// - `paginate` is `Never`
     /// - stdout is not a TTY
+    /// - the pager is `cat` without arguments or custom environment variables
     /// - the pager command fails to spawn
     ///
     /// On pager spawn failure, a warning is logged and terminal output is
@@ -96,6 +97,7 @@ impl PagedOutput {
 
         match pager {
             PagerSetting::Builtin => Self::spawn_builtin_pager(streampager_config),
+            PagerSetting::External(_) if pager.is_plain_cat() => Self::terminal(),
             PagerSetting::External(command_and_args) => {
                 // Try to spawn the external pager.
                 let mut cmd = command_and_args.to_command();

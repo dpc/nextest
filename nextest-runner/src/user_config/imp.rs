@@ -11,6 +11,7 @@ use super::{
         DeserializedUiOverrideData, RecordConfig, UiConfig,
     },
     experimental::{ExperimentalConfig, UserConfigExperimental},
+    helpers::PagerEnvironment,
 };
 use crate::errors::UserConfigError;
 use camino::Utf8Path;
@@ -30,7 +31,7 @@ pub enum UserConfigLocation<'a> {
     /// `~/.config/nextest/config.toml`).
     Default,
 
-    /// Skip user config loading entirely, using only built-in defaults.
+    /// Skip user config file loading, preserving environment variables.
     ///
     /// This is useful for test isolation.
     Isolated,
@@ -115,6 +116,7 @@ impl UserConfig {
                 .map(|c| &c.ui_overrides[..])
                 .unwrap_or(&[]),
             &build_target,
+            &PagerEnvironment::from_env(),
         );
 
         let resolved_record = RecordConfig::resolve(

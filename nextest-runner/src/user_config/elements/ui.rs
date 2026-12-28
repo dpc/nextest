@@ -5,7 +5,7 @@
 
 use crate::{
     reporter::{MaxProgressRunning, ShowProgress},
-    user_config::helpers::resolve_ui_setting,
+    user_config::helpers::{PagerEnvironment, resolve_ui_setting},
 };
 use serde::{
     Deserialize, Deserializer,
@@ -248,13 +248,15 @@ impl UiConfig {
     /// 3. User base config
     /// 4. Default base config
     ///
-    /// This matches the resolution order used by repo config.
+    /// This matches the resolution order used by repo config, except for the
+    /// pager, which also considers environment variables.
     pub(in crate::user_config) fn resolve(
         default_config: &DefaultUiConfig,
         default_overrides: &[CompiledUiOverride],
         user_config: Option<&DeserializedUiConfig>,
         user_overrides: &[CompiledUiOverride],
         build_target: &Platform,
+        pager_env: &PagerEnvironment,
     ) -> Self {
         Self {
             show_progress: resolve_ui_setting(
@@ -289,13 +291,12 @@ impl UiConfig {
                 build_target,
                 |data| data.output_indent.as_ref(),
             ),
-            pager: resolve_ui_setting(
+            pager: pager_env.resolve(
                 &default_config.pager,
                 default_overrides,
                 user_config.and_then(|c| c.pager.as_ref()),
                 user_overrides,
                 build_target,
-                |data| data.pager.as_ref(),
             ),
             paginate: resolve_ui_setting(
                 &default_config.paginate,
@@ -638,6 +639,23 @@ pub enum PagerSetting {
     External(CommandNameAndArgs),
 }
 
+impl PagerSetting {
+    /// Returns true if the pager is just a pass-through command.
+    pub(crate) fn is_plain_cat(&self) -> bool {
+        matches!(self, Self::External(command)
+            if command.command_name() == "cat" && command.args().is_empty() && command.env.is_empty())
+    }
+
+    /// Parses a pager environment variable as a command string or \`:builtin\`.
+    /// Empty or malformed values are treated as unset.
+    pub(in crate::user_config) fn from_env_value(value: &str) -> Option<Self> {
+        match de::Visitor::visit_str::<de::value::Error>(PagerSettingVisitor, value).ok()? {
+            Self::External(command) if command.command_name().is_empty() => None,
+            pager => Some(pager),
+        }
+    }
+}
+
 // Only used in unit tests -- in regular code, the default is looked up via
 // default-user-config.toml.
 #[cfg(test)]
@@ -917,7 +935,14 @@ mod tests {
 
         let build_target =
             Platform::build_target().expect("nextest is built for a supported platform");
-        let resolved = UiConfig::resolve(&defaults, &[], None, &[], &build_target);
+        let resolved = UiConfig::resolve(
+            &defaults,
+            &[],
+            None,
+            &[],
+            &build_target,
+            &PagerEnvironment::default(),
+        );
 
         // Resolved values should match the embedded defaults.
         assert_eq!(resolved.show_progress, defaults.show_progress);
@@ -939,7 +964,14 @@ mod tests {
 
         let build_target =
             Platform::build_target().expect("nextest is built for a supported platform");
-        let resolved = UiConfig::resolve(&defaults, &[], Some(&user_config), &[], &build_target);
+        let resolved = UiConfig::resolve(
+            &defaults,
+            &[],
+            Some(&user_config),
+            &[],
+            &build_target,
+            &PagerEnvironment::default(),
+        );
 
         assert_eq!(resolved.show_progress, UiShowProgress::Bar);
         assert_eq!(resolved.max_progress_running, MaxProgressRunning::Count(4));
@@ -963,7 +995,14 @@ mod tests {
 
         let build_target =
             Platform::build_target().expect("nextest is built for a supported platform");
-        let resolved = UiConfig::resolve(&defaults, &[], None, &[override_], &build_target);
+        let resolved = UiConfig::resolve(
+            &defaults,
+            &[],
+            None,
+            &[override_],
+            &build_target,
+            &PagerEnvironment::default(),
+        );
 
         assert_eq!(resolved.show_progress, UiShowProgress::Counter);
         assert_eq!(resolved.max_progress_running, defaults.max_progress_running); // From defaults.
@@ -987,7 +1026,14 @@ mod tests {
 
         let build_target =
             Platform::build_target().expect("nextest is built for a supported platform");
-        let resolved = UiConfig::resolve(&defaults, &[override_], None, &[], &build_target);
+        let resolved = UiConfig::resolve(
+            &defaults,
+            &[override_],
+            None,
+            &[],
+            &build_target,
+            &PagerEnvironment::default(),
+        );
 
         assert_eq!(resolved.show_progress, UiShowProgress::Counter);
         assert_eq!(resolved.max_progress_running, defaults.max_progress_running); // From defaults.
@@ -1016,7 +1062,14 @@ mod tests {
 
         let build_target =
             Platform::build_target().expect("nextest is built for a supported platform");
-        let resolved = UiConfig::resolve(&defaults, &[], None, &[override_], &build_target);
+        let resolved = UiConfig::resolve(
+            &defaults,
+            &[],
+            None,
+            &[override_],
+            &build_target,
+            &PagerEnvironment::default(),
+        );
 
         // Nothing should be overridden - all values should match defaults.
         assert_eq!(resolved.show_progress, defaults.show_progress);
@@ -1049,8 +1102,14 @@ mod tests {
 
         let build_target =
             Platform::build_target().expect("nextest is built for a supported platform");
-        let resolved =
-            UiConfig::resolve(&defaults, &[], None, &[override1, override2], &build_target);
+        let resolved = UiConfig::resolve(
+            &defaults,
+            &[],
+            None,
+            &[override1, override2],
+            &build_target,
+            &PagerEnvironment::default(),
+        );
 
         // First override wins for show_progress.
         assert_eq!(resolved.show_progress, UiShowProgress::Bar);
@@ -1089,6 +1148,7 @@ mod tests {
             None,
             &[user_override],
             &build_target,
+            &PagerEnvironment::default(),
         );
 
         // User override wins for show_progress.
@@ -1125,6 +1185,7 @@ mod tests {
             Some(&user_config),
             &[],
             &build_target,
+            &PagerEnvironment::default(),
         );
 
         // Default override is chosen over user base for show_progress.
@@ -1396,7 +1457,14 @@ mod tests {
 
         let build_target =
             Platform::build_target().expect("nextest is built for a supported platform");
-        let resolved = UiConfig::resolve(&defaults, &[], None, &[], &build_target);
+        let resolved = UiConfig::resolve(
+            &defaults,
+            &[],
+            None,
+            &[],
+            &build_target,
+            &PagerEnvironment::default(),
+        );
 
         // Resolved values should match the embedded defaults.
         assert_eq!(resolved.pager, defaults.pager);
@@ -1422,7 +1490,14 @@ mod tests {
 
         let build_target =
             Platform::build_target().expect("nextest is built for a supported platform");
-        let resolved = UiConfig::resolve(&defaults, &[], None, &[override_], &build_target);
+        let resolved = UiConfig::resolve(
+            &defaults,
+            &[],
+            None,
+            &[override_],
+            &build_target,
+            &PagerEnvironment::default(),
+        );
 
         assert_eq!(resolved.pager, custom_pager);
         // paginate should still be from defaults.
@@ -1444,11 +1519,35 @@ mod tests {
 
         let build_target =
             Platform::build_target().expect("nextest is built for a supported platform");
-        let resolved = UiConfig::resolve(&defaults, &[], None, &[override_], &build_target);
+        let resolved = UiConfig::resolve(
+            &defaults,
+            &[],
+            None,
+            &[override_],
+            &build_target,
+            &PagerEnvironment::default(),
+        );
 
         assert_eq!(resolved.paginate, PaginateSetting::Never);
         // pager should still be from defaults.
         assert_eq!(resolved.pager, defaults.pager);
+    }
+
+    #[test]
+    fn test_pager_setting_plain_cat() {
+        for (value, expected) in [
+            (r#""cat""#, true),
+            (r#"["cat"]"#, true),
+            (r#""cat -n""#, false),
+            (r#""/usr/bin/cat""#, false),
+            (
+                r#"{ command = ["cat"], env = { PATH = "/custom/bin" } }"#,
+                false,
+            ),
+        ] {
+            let config: DeserializedUiConfig = toml::from_str(&format!("pager = {value}")).unwrap();
+            assert_eq!(config.pager.unwrap().is_plain_cat(), expected, "{value}");
+        }
     }
 
     #[test]
@@ -1521,7 +1620,14 @@ mod tests {
 
         let build_target =
             Platform::build_target().expect("nextest is built for a supported platform");
-        let resolved = UiConfig::resolve(&defaults, &[], None, &[override_], &build_target);
+        let resolved = UiConfig::resolve(
+            &defaults,
+            &[],
+            None,
+            &[override_],
+            &build_target,
+            &PagerEnvironment::default(),
+        );
 
         // Interface should be overridden.
         assert_eq!(

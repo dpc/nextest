@@ -16,7 +16,7 @@ use super::{
         CompiledUiOverride, DeserializedUiOverrideData, PagerSetting, PaginateSetting,
         StreampagerConfig, StreampagerInterface, StreampagerWrapping,
     },
-    helpers::resolve_ui_setting,
+    helpers::{PagerEnvironment, resolve_ui_setting},
     imp::{DefaultUserConfig, UserConfigLocation},
 };
 use camino::{Utf8Path, Utf8PathBuf};
@@ -182,13 +182,12 @@ impl EarlyUserConfig {
             .unwrap_or_default();
 
         // Resolve each setting using standard priority order.
-        let pager = resolve_ui_setting(
+        let pager = PagerEnvironment::from_env().resolve(
             &default_config.ui.pager,
             &default_config.ui_overrides,
             user_config.and_then(|c| c.ui.pager.as_ref()),
             &user_overrides,
             build_target,
-            |data| data.pager(),
         );
 
         let paginate = resolve_ui_setting(
